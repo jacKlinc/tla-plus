@@ -1,4 +1,2 @@
-.tlc-cache/
-tlacheck
+tla2tools.jar
 states/
-*.toolbox/

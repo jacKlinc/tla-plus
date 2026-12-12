@@ -1,46 +1,32 @@
 # Learning TLA+
 
-A TLA+ sandbox with no Toolbox: specs are plain text, and `tlacheck` runs TLC over them from the terminal.
+A TLA+ sandbox with no Toolbox: specs are plain text and TLC runs from the terminal.
 
 ## Running it
 
+Get the jar once:
+
 ```sh
-go run ./cmd/tlacheck        # check every config
-go run ./cmd/tlacheck -v     # and print TLC's full output
+curl -fsSLo tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
 ```
 
-The first run downloads `tla2tools.jar` into `.tlc-cache/` and checks its SHA-256; later runs reuse it.
-Everything it needs is in [`tlc.yaml`](tlc.yaml): the pinned TLC version, where the specs live, and TLC's flags.
+Then:
 
-Each `<Module>.cfg` under `examples/` is checked against `<Module>.tla` beside it:
-
-- `<Module>.cfg` **must pass**.
-- `<Module>.<name>.fails.cfg` **must find a violation**. It pins the counterexample a fix answers, so a
-  spec can't quietly drift into passing for the wrong reason.
-
-Same convention, same pinned jar and same exit codes as the `tla-check` CI component in agentkit, so a spec
-written here can move straight into a repo's `tla/` directory.
-
-## Reading a counterexample
-
-`examples/bank/Wire.tla` models the race below. One constant, `Atomic`, decides whether the balance check and
-the withdrawal happen in a single step. `Wire.cfg` sets it `TRUE` and passes. `Wire.race.fails.cfg` sets it
-`FALSE`, and TLC prints the shortest behaviour that breaks `NoOverdrafts`:
-
-```
-State 1   acct = [alice |-> 1, bob |-> 1]   pc = <<"check", "check">>
-State 2   acct = [alice |-> 1, bob |-> 1]   pc = <<"withdraw", "check">>
-State 3   acct = [alice |-> 1, bob |-> 1]   pc = <<"withdraw", "withdraw">>
-State 4   acct = [alice |-> 1, bob |-> 0]   pc = <<"withdraw", "deposit">>
-State 5   acct = [alice |-> 1, bob |-> -1]  pc = <<"deposit", "deposit">>
+```sh
+./tlc examples/bank/Wire.tla                                          # passes
+./tlc examples/bank/Wire.tla -config examples/bank/Wire.race.fails.cfg # finds the overdraft
 ```
 
-Bob has 1. Both transfers check his balance (states 2 and 3) and both see enough, because neither has taken the
-money yet. Then both withdraw, and bob ends at −1. The whole bug is the gap between state 2 and state 3 — a gap
-no test would think to open. TLC found it across ~33,000 states in under a second.
+## What each file does
 
-`pc` is the program counter: where each of the two transfers has got to. It is the one piece of bookkeeping the
-model needs that the Python sketch below leaves implicit, and it is what makes the interleaving visible.
+- `tlc`: three lines wrapping `java -cp tla2tools.jar tlc2.TLC -deadlock`, so the jar path isn't retyped.
+  `-deadlock` turns deadlock checking off; these models describe runs that are meant to end.
+- `Wire.tla`: the spec. `CONSTANTS` are the bounds a config fills in, `VARIABLES` are what changes,
+  `Init` is every allowed starting state, and `Check`/`Withdraw`/`Deposit` are one step each.
+- `Wire.cfg`: values for the constants, plus `INVARIANT NoOverdrafts`. TLC uses it automatically because it
+  is named after the module.
+- `Wire.race.fails.cfg`: the same spec with `Atomic = FALSE`, which opens a gap between the balance check and
+  the withdrawal. Both transfers check bob's balance of 1, both see enough, both withdraw, bob ends at −1.
 
 ## Race Condition Example
 

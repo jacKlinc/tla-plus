@@ -1,0 +1,4 @@
+#!/bin/sh
+# ./tlc examples/bank/Wire.tla            uses Wire.cfg, the config named after the module
+# ./tlc examples/bank/Wire.tla -config examples/bank/Wire.race.fails.cfg
+exec java -cp "$(dirname "$0")/tla2tools.jar" tlc2.TLC -deadlock "$@"
